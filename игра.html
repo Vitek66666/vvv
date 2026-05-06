@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Ultimate Particle Flow</title>
+    <style>
+        body { 
+            margin: 0; 
+            padding: 0;
+            overflow: hidden; 
+            background: #000; 
+            touch-action: none; 
+            font-family: sans-serif; 
+        }
+        canvas { display: block; }
+        .controls { 
+            position: absolute; 
+            top: 20px; 
+            left: 20px; 
+            z-index: 100; 
+        }
+        button { 
+            padding: 10px 20px; 
+            background: rgba(0, 255, 100, 0.1); 
+            border: 1px solid #0f6; 
+            color: #0f6; 
+            cursor: pointer; 
+            border-radius: 30px;
+            backdrop-filter: blur(5px);
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <button onclick="changeHue()">Сменить цвет</button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        let particles = [];
+        let mouse = { x: -1000, y: -1000, active: false, moving: false };
+        let state = 'follow'; 
+        let hue = 140; // Зеленый
+        let stopTimer;
+
+        // Количество частиц: для ПК 8000, для мобилок 3000
+        const count = window.innerWidth < 768 ? 3000 : 8000;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function changeHue() {
+            hue = (hue + 60) % 360;
+        }
+
+        // Логика ввода (Мышь и Тач)
+        const updateInput = (x, y, active) => {
+            if (state === 'exploded') state = 'follow'; // Оживают при движении
+            mouse.x = x;
+            mouse.y = y;
+            mouse.active = active;
+            mouse.moving = true;
+
+            clearTimeout(stopTimer);
+            stopTimer = setTimeout(() => {
+                mouse.moving = false;
+            }, 150);
+        };
+
+        window.addEventListener('mousemove', e => updateInput(e.clientX, e.clientY, true));
+        window.addEventListener('mousedown', e => { if(e.button === 0) explode(); });
+        
+        window.addEventListener('touchstart', e => {
+            updateInput(e.touches[0].clientX, e.touches[0].clientY, true);
+        });
+        window.addEventListener('touchmove', e => {
+            updateInput(e.touches[0].clientX, e.touches[0].clientY, true);
+        });
+        window.addEventListener('touchend', () => {
+            if (state === 'follow') explode();
+        });
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.vx = 0;
+                this.vy = 0;
+                this.friction = 0.95;
+
+                // Узкий круговой разброс (не квадрат!)
+                const angle = Math.random() * Math.PI * 2;
+                const radius = Math.random() * 12; // Очень плотный поток
+                this.offX = Math.cos(angle) * radius;
+                this.offY = Math.sin(angle) * radius;
+
+                // Скорость стягивания
+                this.shrinkSpeed = 0.03 + Math.random() * 0.07;
+            }
+
+            update() {
+                if (state === 'follow' && mouse.active) {
+                    if (mouse.moving) {
+                        // Плотное следование
+                        let dx = (mouse.x + this.offX) - this.x;
+                        let dy = (mouse.y + this.offY) - this.y;
+                        this.vx += dx * 0.02;
+                        this.vy += dy * 0.02;
+                        this.friction = 0.92;
+                    } else {
+                        // Медленное затягивание в точку
+                        let dx = mouse.x - this.x;
+                        let dy = mouse.y - this.y;
+                        this.vx += dx * this.shrinkSpeed;
+                        this.vy += dy * this.shrinkSpeed;
+                        this.friction = 0.8; 
+                    }
+                }
+
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vx *= this.friction;
+                this.vy *= this.friction;
+
+                if (state === 'exploded') {
+                    this.friction = 0.99;
+                    if (this.x < 0 || this.x > canvas.width) this.vx *= -1;
+                    if (this.y < 0 || this.y > canvas.height) this.vy *= -1;
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.strokeStyle = `hsla(${hue}, 100%, 50%, 0.4)`;
+                ctx.lineWidth = 1;
+                ctx.moveTo(this.x - this.vx, this.y - this.vy);
+                ctx.lineTo(this.x, this.y);
+                ctx.stroke();
+            }
+        }
+
+        function explode() {
+            if (state === 'exploded') return;
+            state = 'exploded';
+            particles.forEach(p => {
+                const ang = Math.random() * Math.PI * 2;
+                const pwr = 3 + Math.random() * 10; // Красивый медленный разлет
+                p.vx = Math.cos(ang) * pwr;
+                p.vy = Math.sin(ang) * pwr;
+            });
+        }
+
+        // Создание частиц
+        for (let i = 0; i < count; i++) {
+            particles.push(new Particle());
+        }
+
+        function animate() {
+            // Эффект шлейфа
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            particles.forEach(p => {
+                p.update();
+                p.draw();
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
